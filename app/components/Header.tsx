@@ -60,7 +60,7 @@ export default function Header() {
             <span className="truncate text-lg font-bold tracking-tight">
               RFID <span className="text-accent">911</span>
             </span>
-            <span className="mt-1 hidden text-[10px] font-medium tracking-[0.18em] text-blue-200 uppercase sm:block">
+            <span className="mt-1 hidden text-[10px] font-medium tracking-[0.18em] text-slate-200 uppercase sm:block">
               Access Management
             </span>
           </span>
@@ -81,7 +81,7 @@ export default function Header() {
                 className={`rounded-full px-3 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-dark ${
                   active
                     ? "bg-white text-primary-dark shadow-sm"
-                    : "text-blue-100 hover:bg-white/10 hover:text-white"
+                    : "text-slate-100 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 {link.label}
@@ -117,7 +117,7 @@ export default function Header() {
             onClick={() => setIsMenuOpen((open) => !open)}
             aria-expanded={isMenuOpen}
             aria-controls="mobile-navigation"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-blue-100 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-dark lg:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-dark lg:hidden"
           >
             <span className="sr-only">
               {isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
@@ -178,7 +178,7 @@ export default function Header() {
                       className={`flex items-center justify-between rounded-lg border-l-2 px-4 py-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                         active
                           ? "border-accent bg-white/10 text-white"
-                          : "border-transparent text-blue-100 hover:bg-white/5 hover:text-white"
+                          : "border-transparent text-slate-100 hover:bg-white/5 hover:text-white"
                       }`}
                     >
                       {link.label}

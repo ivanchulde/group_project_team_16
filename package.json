@@ -6,9 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:schema": "node scripts/apply-sql.mjs db/schema.sql",
+    "db:seed": "node scripts/apply-sql.mjs db/seed.sql",
+    "db:seed:rrhh": "node scripts/apply-sql.mjs db/seed_rrhh.sql",
+    "db:reset": "node scripts/apply-sql.mjs db/reset_demo_data.sql",
+    "db:seed:infra": "node scripts/apply-sql.mjs db/seed_rrhh_infrastructure.sql",
+    "db:seed:logs": "node scripts/apply-sql.mjs db/seed_externos_logs.sql"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.1",
     "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0"

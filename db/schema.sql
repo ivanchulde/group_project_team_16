@@ -10,6 +10,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  create type access_scope as enum ('area', 'all');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   create type card_status as enum ('active', 'inactive', 'lost');
 exception when duplicate_object then null; end $$;
 
@@ -26,9 +30,12 @@ do $$ begin
     'inactive_door',
     'invalid_timestamp',
     'duplicate_event',
+    'area_denied',
     'other'
   );
 exception when duplicate_object then null; end $$;
+
+alter type rejection_reason add value if not exists 'area_denied';
 
 -- Authorized staff / administrators
 create table if not exists staff_users (
@@ -49,6 +56,8 @@ create table if not exists employees (
   full_name       text not null,
   job_title       text,
   department      text,
+  area_id         uuid,
+  access_scope    access_scope not null default 'area',
   email           citext unique,
   is_active       boolean not null default true,
   created_at      timestamptz not null default now(),
@@ -74,10 +83,25 @@ create table if not exists facilities (
   )
 );
 
--- Access points inside a facility
+-- ECU 911 areas (Ingreso, Salida, Operaciones, Tecnologia, Administracion)
+create table if not exists areas (
+  id            uuid primary key default gen_random_uuid(),
+  code          text not null unique,
+  name          text not null,
+  is_active     boolean not null default true,
+  created_at    timestamptz not null default now(),
+  deactivated_at timestamptz,
+  check (
+    (is_active and deactivated_at is null)
+    or (not is_active and deactivated_at is not null)
+  )
+);
+
+-- Access points inside a facility, belonging to one area
 create table if not exists doors (
   id                   uuid primary key default gen_random_uuid(),
   facility_id          uuid not null references facilities(id) on delete restrict,
+  area_id              uuid,
   code                 text not null unique,
   name                 text not null,
   location_description text,
@@ -90,7 +114,67 @@ create table if not exists doors (
   )
 );
 
+-- Columns added defensively so the script also upgrades an existing database.
+alter table employees add column if not exists area_id uuid;
+alter table employees add column if not exists access_scope access_scope not null default 'area';
+alter table doors add column if not exists area_id uuid;
+
 create index if not exists doors_facility_idx on doors (facility_id);
+create index if not exists doors_area_idx on doors (area_id);
+create index if not exists employees_area_idx on employees (area_id);
+
+-- Foreign keys added defensively so the script can be re-run on an existing DB.
+do $$ begin
+  alter table employees add constraint employees_area_fk
+    foreign key (area_id) references areas(id) on delete restrict;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table doors add constraint doors_area_fk
+    foreign key (area_id) references areas(id) on delete restrict;
+exception when duplicate_object then null; end $$;
+
+-- Access rule: active employee with an active assigned card may enter an active
+-- door when scopes match, or always when the employee has full access.
+create or replace function can_access(p_employee_id uuid, p_door_id uuid)
+returns boolean
+language sql
+stable
+as $$
+  select exists (
+    select 1
+    from employees e
+    join doors d on d.id = p_door_id
+    join areas a on a.id = d.area_id
+    where e.id = p_employee_id
+      and e.is_active
+      and d.is_active
+      and a.is_active
+      and (e.access_scope = 'all' or e.area_id = d.area_id)
+      and exists (
+        select 1
+        from card_assignments ca
+        join rfid_cards c on c.id = ca.card_id
+        where ca.employee_id = e.id
+          and ca.unassigned_at is null
+          and c.status = 'active'
+      )
+  );
+$$;
+
+create or replace view v_access_matrix as
+select
+  a.name as area,
+  d.code as door,
+  e.employee_number,
+  e.full_name,
+  e.access_scope,
+  can_access(e.id, d.id) as allowed
+from doors d
+join areas a on a.id = d.area_id
+cross join employees e
+where d.is_active and e.is_active
+order by a.name, d.code, e.full_name;
 
 -- RFID credentials
 create table if not exists rfid_cards (
