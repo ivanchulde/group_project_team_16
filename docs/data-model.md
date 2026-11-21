@@ -20,16 +20,19 @@ Application-facing variable: `DATABASE_URL` (or the exact name injected by the i
 | Entity | Table | Purpose | Key fields |
 | --- | --- | --- | --- |
 | Staff user | `staff_users` | Administrator / security staff that signs in and manages the system | `id`, `email` (unique), `full_name`, `password_hash`, `role`, `is_active` |
-| Employee | `employees` | ECU 911 personnel whose access is managed | `id`, `employee_number` (unique), `full_name`, `department`, `email`, `is_active` |
+| Employee | `employees` | ECU 911 personnel whose access is managed | `id`, `employee_number` (unique), `full_name`, `department`, `area_id` (FK), `access_scope` (`area`/`all`), `email`, `is_active` |
+| Area | `areas` | Zona ECU 911: Operaciones, Tecnología y Soporte, Administrativo, Instituciones Externas | `id`, `code` (unique), `name`, `is_active` |
 | RFID card | `rfid_cards` | Physical credential presented at a reader | `id`, `card_uid` (unique), `status`, `issued_at`, `deactivated_at` |
 | Card assignment | `card_assignments` | History of which employee held which card | `id`, `card_id` (FK), `employee_id` (FK), `assigned_at`, `unassigned_at` |
 | Facility | `facilities` | Location/site that groups doors | `id`, `code` (unique), `name`, `address`, `is_active` |
-| Door | `doors` | Access point inside a facility | `id`, `facility_id` (FK), `code` (unique), `name`, `location_description`, `is_active` |
+| Door | `doors` | Access point inside a facility, belonging to one area | `id`, `facility_id` (FK), `area_id` (FK), `code` (unique), `name`, `location_description`, `is_active` |
 | Access record | `access_records` | Immutable log of an accepted or rejected scan | `id`, `event_uid` (unique), `card_id`, `employee_id`, `door_id`, `facility_id`, snapshots, `outcome`, `rejection_reason`, `occurred_at`, `received_at` |
 
 ## Relationships
 
 - `staff_users` **1:N** `access_records` — a staff member may record a manual scan (`recorded_by`, optional).
+- `areas` **1:N** `doors` — each ECU 911 area has its own numbered doors (1–4).
+- `areas` **1:N** `employees` — each employee belongs to one area.
 - `facilities` **1:N** `doors` — a facility contains many doors; a door belongs to one facility.
 - `employees` **N:M** `rfid_cards` through `card_assignments` — the assignment table preserves the full history.
 - `doors` **1:N** `access_records` — each log points to the door where the scan happened.
@@ -47,11 +50,22 @@ Application-facing variable: `DATABASE_URL` (or the exact name injected by the i
 - `event_uid` makes scan submission idempotent when the reader provides a stable event identifier.
 - All timestamps are `timestamptz` (stored UTC, displayed in the configured time zone).
 
+### Access rules (ECU 911 areas)
+
+- **Areas (live RRHH dataset):** `Direccion Zonal de Operaciones`, `Direccion Zonal de Tecnologia y Soporte`, `Administrativo`, `Instituciones Externas`.
+- Each area has **four numbered doors** (`DOOR-RRHH-OPE-01` … `DOOR-RRHH-EXT-04`), 16 in total.
+- An employee with `access_scope = 'area'` may only open doors where `employees.area_id = doors.area_id`.
+- Employees in **Direccion Zonal de Tecnologia y Soporte** have `access_scope = 'all'` and can open every door.
+- A scan is accepted only when the employee is active, has an active assigned card, the door and area are active, and the scope rule passes; otherwise it is logged as rejected (including the `area_denied` reason).
+- These rules are implemented by the `can_access(employee_id, door_id)` function and exposed in the `v_access_matrix` view.
+
 ## ER diagram
 
 ```mermaid
 erDiagram
     STAFF_USERS ||--o{ ACCESS_RECORDS : "records (optional)"
+    AREAS       ||--|{ DOORS            : contains
+    AREAS       ||--o{ EMPLOYEES        : "assigned to"
     FACILITIES  ||--|{ DOORS            : contains
     FACILITIES  ||--o{ ACCESS_RECORDS   : "location snapshot"
     DOORS       ||--o{ ACCESS_RECORDS   : "scan at"
@@ -74,9 +88,17 @@ erDiagram
         text employee_number UK
         text full_name
         text department
+        uuid area_id FK
+        access_scope access_scope
         citext email UK
         boolean is_active
         timestamptz deactivated_at
+    }
+    AREAS {
+        uuid id PK
+        text code UK
+        text name
+        boolean is_active
     }
     RFID_CARDS {
         uuid id PK
@@ -102,6 +124,7 @@ erDiagram
     DOORS {
         uuid id PK
         uuid facility_id FK
+        uuid area_id FK
         text code UK
         text name
         text location_description

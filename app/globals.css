@@ -1,25 +1,30 @@
 @import "tailwindcss";
 
 :root {
+  /* Institutional ECU 911 palette (from the official logo) */
+  --ecu-red: #e12921;
+  --ecu-gray: #858585;
+  --ecu-gray-light: #ededed;
+
   --background: #f8fafc;
   --foreground: #0f172a;
 
-  --primary: #1565c0;
-  --primary-dark: #0d47a1;
-  --primary-light: #e3f2fd;
+  --primary: var(--ecu-red);
+  --primary-dark: #ad1f18;
+  --primary-light: #fdecea;
 
   --surface: #ffffff;
-  --muted: #64748b;
+  --muted: #5b6167;
   --border: #e2e8f0;
-  --accent: #f59e0b;
-
-  /* Posición del recorte de los avatares: horizontal vertical */
-  --avatar-position: 50% 25%;
+  --accent: var(--ecu-gray-light);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
+  --color-ecu-red: var(--ecu-red);
+  --color-ecu-gray: var(--ecu-gray);
 
   --color-primary: var(--primary);
   --color-primary-dark: var(--primary-dark);
@@ -63,11 +68,5 @@
   ::selection {
     background: var(--primary-light);
     color: var(--primary-dark);
-  }
-}
-
-@layer components {
-  .avatar-photo {
-    object-position: var(--avatar-position);
   }
 }
