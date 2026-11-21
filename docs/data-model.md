@@ -32,7 +32,7 @@ Application-facing variable: `DATABASE_URL` (or the exact name injected by the i
 
 - `staff_users` **1:N** `access_records` — a staff member may record a manual scan (`recorded_by`, optional).
 - `areas` **1:N** `doors` — each ECU 911 area has its own numbered doors (1–4).
-- `areas` **1:N** `employees` — each employee belongs to one area (nullable only for the master user).
+- `areas` **1:N** `employees` — each employee belongs to one area.
 - `facilities` **1:N** `doors` — a facility contains many doors; a door belongs to one facility.
 - `employees` **N:M** `rfid_cards` through `card_assignments` — the assignment table preserves the full history.
 - `doors` **1:N** `access_records` — each log points to the door where the scan happened.
