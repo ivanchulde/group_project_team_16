@@ -13,6 +13,7 @@ import type {
   AccessRecord,
   AccessScope,
   Area,
+  CardAssignment,
   CardAssignmentWithEmployee,
   CardStatus,
   CurrentAssignment,
@@ -176,6 +177,35 @@ interface DatasetCountsRow {
   employees: number;
   access_records: number;
 }
+
+interface StaffAuthRow {
+  id: string;
+  email: string;
+  full_name: string;
+  password_hash: string;
+  role: UserRole;
+  is_active: boolean;
+}
+
+interface SessionUserRow extends StaffUserRow {
+  token_hash: string;
+  expires_at: string | Date;
+}
+
+interface CountRow {
+  count: number;
+}
+
+interface AssignmentInsertRow {
+  id: string;
+  card_id: string;
+  employee_id: string;
+  assigned_at: string | Date;
+  unassigned_at: string | Date | null;
+}
+
+/** Placeholder hash shipped with `db/seed.sql`; it means "admin not claimed yet". */
+export const PLACEHOLDER_ADMIN_HASH = "demo-bcrypt-hash-replace-before-production";
 
 /* -------------------------------------------------------------------------- */
 /* Mappers                                                                    */
@@ -476,6 +506,290 @@ export async function getStaffUserByEmail(email: string): Promise<StaffUser | nu
     where email = ${email}
   `;
   return rows[0] ? mapStaffUser(rows[0]) : null;
+}
+
+/** True for PostgreSQL errors such as unique (23505) or foreign-key (23503) violations. */
+export function isDbError(error: unknown, code: string): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === code
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Authentication and sessions                                                */
+/* -------------------------------------------------------------------------- */
+
+export async function countConfiguredAdmins(): Promise<number> {
+  const rows = await query<CountRow>`
+    select count(*)::int as count
+    from staff_users
+    where role = 'admin' and is_active and password_hash <> ${PLACEHOLDER_ADMIN_HASH}
+  `;
+  return rows[0]?.count ?? 0;
+}
+
+export async function getStaffAuthByEmail(email: string): Promise<StaffAuthRow | null> {
+  const rows = await query<StaffAuthRow>`
+    select id, email, full_name, password_hash, role, is_active
+    from staff_users
+    where email = ${email}
+  `;
+  return rows[0] ?? null;
+}
+
+/**
+ * First-run bootstrap: if the seeded account still has its placeholder hash,
+ * claim it by setting the real password. Otherwise create a new administrator.
+ */
+export async function createInitialAdmin(input: {
+  email: string;
+  fullName: string;
+  passwordHash: string;
+}): Promise<{ id: string; claimedSeed: boolean }> {
+  const placeholders = await query<{ id: string }>`
+    select id from staff_users
+    where password_hash = ${PLACEHOLDER_ADMIN_HASH} and role = 'admin'
+    order by created_at
+    limit 1
+  `;
+  const placeholder = placeholders[0];
+
+  if (placeholder) {
+    await query`
+      update staff_users
+      set full_name = ${input.fullName}, password_hash = ${input.passwordHash}, is_active = true
+      where id = ${placeholder.id}
+    `;
+    return { id: placeholder.id, claimedSeed: true };
+  }
+
+  const rows = await query<{ id: string }>`
+    insert into staff_users (email, full_name, password_hash, role)
+    values (${input.email}, ${input.fullName}, ${input.passwordHash}, 'admin')
+    returning id
+  `;
+  return { id: rows[0].id, claimedSeed: false };
+}
+
+export async function createSession(input: {
+  staffId: string;
+  tokenHash: string;
+  expiresAt: Date;
+}): Promise<void> {
+  await query`
+    insert into staff_sessions (staff_id, token_hash, expires_at)
+    values (${input.staffId}, ${input.tokenHash}, ${input.expiresAt})
+  `;
+}
+
+export async function getSessionUser(tokenHash: string): Promise<StaffUser | null> {
+  const rows = await query<SessionUserRow>`
+    select s.token_hash, u.id, u.email, u.full_name, u.role, u.is_active,
+           u.created_at, u.last_login_at
+    from staff_sessions s
+    join staff_users u on u.id = s.staff_id
+    where s.token_hash = ${tokenHash} and s.expires_at > now() and u.is_active
+  `;
+  const row = rows[0];
+  if (!row) return null;
+  return mapStaffUser(row);
+}
+
+export async function deleteSession(tokenHash: string): Promise<void> {
+  await query`delete from staff_sessions where token_hash = ${tokenHash}`;
+}
+
+export async function touchLastLogin(staffId: string): Promise<void> {
+  await query`update staff_users set last_login_at = now() where id = ${staffId}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Cards and assignments (issue #7)                                           */
+/* -------------------------------------------------------------------------- */
+
+export async function createCard(input: {
+  cardUid: string;
+  employeeId: string | null;
+}): Promise<RfidCard> {
+  // A single statement keeps card creation and its first assignment atomic.
+  const rows = await query<CardRow>`
+    with new_card as (
+      insert into rfid_cards (card_uid, status)
+      values (${input.cardUid}, 'active')
+      returning id, card_uid, status, issued_at, deactivated_at
+    ), new_assignment as (
+      insert into card_assignments (card_id, employee_id)
+      select new_card.id, ${input.employeeId}::uuid
+      from new_card
+      where ${input.employeeId}::uuid is not null
+      returning id
+    )
+    select id, card_uid, status, issued_at, deactivated_at from new_card
+  `;
+  return mapCard(rows[0]);
+}
+
+/**
+ * Reassigns a card: closes its current assignment and opens a new one in one
+ * statement so the "one active assignment per card" index is never violated.
+ */
+export async function assignCard(input: {
+  cardId: string;
+  employeeId: string;
+}): Promise<CardAssignment> {
+  const rows = await query<AssignmentInsertRow>`
+    with closed as (
+      update card_assignments set unassigned_at = now()
+      where card_id = ${input.cardId} and unassigned_at is null
+      returning id
+    )
+    insert into card_assignments (card_id, employee_id)
+    values (${input.cardId}, ${input.employeeId})
+    returning id, card_id, employee_id, assigned_at, unassigned_at
+  `;
+  const row = rows[0];
+  return {
+    id: row.id,
+    cardId: row.card_id,
+    employeeId: row.employee_id,
+    assignedAt: requiredIso(row.assigned_at),
+    unassignedAt: toIso(row.unassigned_at),
+  };
+}
+
+export async function unassignCard(cardId: string): Promise<void> {
+  await query`
+    update card_assignments set unassigned_at = now()
+    where card_id = ${cardId} and unassigned_at is null
+  `;
+}
+
+export async function deactivateCard(cardId: string): Promise<void> {
+  await query`
+    with closed as (
+      update card_assignments set unassigned_at = now()
+      where card_id = ${cardId} and unassigned_at is null
+      returning id
+    )
+    update rfid_cards
+    set status = 'inactive', deactivated_at = now()
+    where id = ${cardId}
+  `;
+}
+
+export async function updateCardUid(cardId: string, cardUid: string): Promise<void> {
+  await query`update rfid_cards set card_uid = ${cardUid} where id = ${cardId}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Facilities and doors (issue #9)                                            */
+/* -------------------------------------------------------------------------- */
+
+export async function getFacilityById(id: string): Promise<Facility | null> {
+  if (!isUuid(id)) return null;
+  const rows = await query<FacilityRow>`
+    select id, code, name, address, is_active, created_at, deactivated_at
+    from facilities
+    where id = ${id}
+  `;
+  return rows[0] ? mapFacility(rows[0]) : null;
+}
+
+export async function getDoorById(id: string): Promise<Door | null> {
+  if (!isUuid(id)) return null;
+  const rows = await query<DoorRow>`
+    select id, facility_id, area_id, code, name, location_description,
+           is_active, created_at, deactivated_at
+    from doors
+    where id = ${id}
+  `;
+  return rows[0] ? mapDoor(rows[0]) : null;
+}
+
+export async function getDoorsByFacility(facilityId: string): Promise<Door[]> {
+  if (!isUuid(facilityId)) return [];
+  const rows = await query<DoorRow>`
+    select id, facility_id, area_id, code, name, location_description,
+           is_active, created_at, deactivated_at
+    from doors
+    where facility_id = ${facilityId}
+    order by code
+  `;
+  return rows.map(mapDoor);
+}
+
+export async function createFacility(input: {
+  code: string;
+  name: string;
+  address: string | null;
+}): Promise<Facility> {
+  const rows = await query<FacilityRow>`
+    insert into facilities (code, name, address)
+    values (${input.code}, ${input.name}, ${input.address})
+    returning id, code, name, address, is_active, created_at, deactivated_at
+  `;
+  return mapFacility(rows[0]);
+}
+
+export async function updateFacility(
+  id: string,
+  input: { code: string; name: string; address: string | null },
+): Promise<void> {
+  await query`
+    update facilities set code = ${input.code}, name = ${input.name}, address = ${input.address}
+    where id = ${id}
+  `;
+}
+
+export async function deactivateFacility(id: string): Promise<void> {
+  await query`
+    update facilities set is_active = false, deactivated_at = now()
+    where id = ${id}
+  `;
+}
+
+export async function createDoor(input: {
+  facilityId: string;
+  areaId: string | null;
+  code: string;
+  name: string;
+  locationDescription: string | null;
+}): Promise<Door> {
+  const rows = await query<DoorRow>`
+    insert into doors (facility_id, area_id, code, name, location_description)
+    values (${input.facilityId}, ${input.areaId}, ${input.code}, ${input.name}, ${input.locationDescription})
+    returning id, facility_id, area_id, code, name, location_description,
+              is_active, created_at, deactivated_at
+  `;
+  return mapDoor(rows[0]);
+}
+
+export async function updateDoor(
+  id: string,
+  input: {
+    facilityId: string;
+    areaId: string | null;
+    code: string;
+    name: string;
+    locationDescription: string | null;
+  },
+): Promise<void> {
+  await query`
+    update doors
+    set facility_id = ${input.facilityId}, area_id = ${input.areaId}, code = ${input.code},
+        name = ${input.name}, location_description = ${input.locationDescription}
+    where id = ${id}
+  `;
+}
+
+export async function deactivateDoor(id: string): Promise<void> {
+  await query`
+    update doors set is_active = false, deactivated_at = now()
+    where id = ${id}
+  `;
 }
 
 /**

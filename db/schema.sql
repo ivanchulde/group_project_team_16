@@ -49,6 +49,17 @@ create table if not exists staff_users (
   last_login_at timestamptz
 );
 
+-- Server-side session records. Tokens are signed; only their hashes are stored
+-- so a session can be revoked without exposing a usable credential.
+create table if not exists staff_sessions (
+  id          uuid primary key default gen_random_uuid(),
+  staff_id    uuid not null references staff_users(id) on delete cascade,
+  token_hash  text not null unique,
+  expires_at  timestamptz not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists staff_sessions_staff_idx on staff_sessions (staff_id);
+
 -- ECU 911 personnel
 create table if not exists employees (
   id              uuid primary key default gen_random_uuid(),
