@@ -375,6 +375,80 @@ export async function getEmployees(activeOnly = true): Promise<EmployeeWithArea[
   return rows.map(mapEmployeeWithArea);
 }
 
+
+/**
+ * KPI functions: Queries the required data to fill the KPI charts in the main dashboard
+ */
+
+export async function getTotalActiveEmployees() {
+  const rows = await query<{
+    area_name: string;
+    active_employees: number;
+    active_doors: number;
+    accepted_access: number;
+    rejected_access: number;
+  }>`
+    WITH active_employee_counts AS (
+      SELECT area_id, COUNT(*)::int AS active_employees
+      FROM employees
+      WHERE is_active = true
+      GROUP BY area_id
+    ),
+    active_door_counts AS (
+      SELECT area_id, COUNT(*)::int AS active_doors
+      FROM doors
+      WHERE is_active = true
+      GROUP BY area_id
+    ),
+    access_counts AS (
+      SELECT
+        e.area_id,
+        COUNT(*) FILTER (WHERE ar.outcome = 'accepted')::int AS accepted_access,
+        COUNT(*) FILTER (WHERE ar.outcome = 'rejected')::int AS rejected_access
+      FROM access_records ar
+      JOIN employees e ON e.id = ar.employee_id
+      GROUP BY e.area_id
+    )
+    SELECT
+      a.name AS "area_name",
+      COALESCE(aec.active_employees, 0) AS "active_employees",
+      COALESCE(adc.active_doors, 0) AS "active_doors",
+      COALESCE(ac.accepted_access, 0) AS "accepted_access",
+      COALESCE(ac.rejected_access, 0) AS "rejected_access"
+    FROM areas a
+      LEFT JOIN active_employee_counts aec ON aec.area_id = a.id
+      LEFT JOIN active_door_counts adc ON adc.area_id = a.id
+      LEFT JOIN access_counts ac ON ac.area_id = a.id
+    WHERE a.is_active = true
+    ORDER BY a.name;
+  `;
+  return rows;
+}
+
+export async function getRecentAccessActivity() {
+  const rows = await query<{
+    occurred_at: Date;
+    accepted_access: number;
+    rejected_access: number;
+  }>`
+    WITH latest AS (
+      SELECT MAX(occurred_at) AS max_occurred_at
+      FROM access_records
+    )
+    SELECT
+      date_trunc('day', ar.occurred_at) AS occurred_at,
+      COUNT(*) FILTER (WHERE ar.outcome = 'accepted')::int AS accepted_access,
+      COUNT(*) FILTER (WHERE ar.outcome = 'rejected')::int AS rejected_access
+    FROM access_records ar
+      CROSS JOIN latest l
+    WHERE ar.occurred_at >= date_trunc('day', l.max_occurred_at) - INTERVAL '6 days'
+      AND ar.occurred_at <= l.max_occurred_at
+    GROUP BY date_trunc('day', ar.occurred_at)
+    ORDER BY date_trunc('day', ar.occurred_at) ASC;
+  `;
+  return rows;
+}
+
 export async function getEmployeeById(id: string): Promise<Employee | null> {
   if (!isUuid(id)) return null;
   const rows = await query<EmployeeRow>`
