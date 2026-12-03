@@ -5,6 +5,8 @@
   --ecu-red: #e12921;
   --ecu-gray: #858585;
   --ecu-gray-light: #ededed;
+  --chart-black: #000000;
+  --chart-green: #15803d;
 
   --background: #f8fafc;
   --foreground: #0f172a;
@@ -25,6 +27,8 @@
 
   --color-ecu-red: var(--ecu-red);
   --color-ecu-gray: var(--ecu-gray);
+  --color-chart-black: var(--chart-black);
+  --color-chart-green: var(--chart-green);
 
   --color-primary: var(--primary);
   --color-primary-dark: var(--primary-dark);

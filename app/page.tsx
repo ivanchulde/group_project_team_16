@@ -1,5 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
+import EmployeesChart from "./components/EmployeesChart";
+import RecentAccessChart from "./components/RecentAccessChart";
+import { getTotalActiveEmployees, getRecentAccessActivity } from "@/lib/db";
 
 const modules = [
   {
@@ -78,7 +82,17 @@ const accessRules = [
   },
 ];
 
-export default function Home() {
+async function EmployeesKpi() {
+  const data = await getTotalActiveEmployees();
+  return <EmployeesChart data={data} />;
+}
+
+async function RecentAccessKpi() {
+  const data = await getRecentAccessActivity();
+  return <RecentAccessChart data={data} />;
+}
+
+export default async function Home() {
   return (
     <main>
       <section
@@ -179,6 +193,18 @@ export default function Home() {
             </article>
           ))}
         </div>
+      </section>
+
+      <section id="kpis" className="mx-auto max-w-6xl px-6 py-16">
+        <h2 className="mb-10 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          Indicadores clave de desempeño (KPI)
+        </h2>
+        <Suspense fallback={<p>Cargando indicadores...</p>}>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <EmployeesKpi />
+            <RecentAccessKpi />
+          </div>
+        </Suspense>
       </section>
 
       <section id="reglas" className="bg-foreground text-white">
