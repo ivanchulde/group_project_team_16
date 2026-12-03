@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useAuth } from "./AuthProvider";
+import { SignOutButton } from "./auth/SignOutButton";
 import LogoMark from "./LogoMark";
 
 const navLinks = [
@@ -25,6 +27,7 @@ function isLinkActive(pathname: string, href: string) {
 export default function Header() {
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { user, loading } = useAuth();
 
   useEffect(() => {
     if (!isMenuOpen) {
@@ -91,26 +94,35 @@ export default function Header() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Link
-            href="/login"
-            className="hidden items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-primary-dark shadow-sm transition hover:bg-primary-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-dark lg:inline-flex"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-              className="h-4 w-4"
+          {!loading && user ? (
+            <div className="hidden items-center gap-3 lg:flex">
+              <span className="text-sm font-medium text-slate-200">
+                {user.fullName}
+              </span>
+              <SignOutButton />
+            </div>
+          ) : (
+            <Link
+              href="/login"
+              className="hidden items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-primary-dark shadow-sm transition hover:bg-primary-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-dark lg:inline-flex"
             >
-              <path
-                d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 0 1 15 0"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            Sign in
-          </Link>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                className="h-4 w-4"
+              >
+                <path
+                  d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 0 1 15 0"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              Sign in
+            </Link>
+          )}
 
           <button
             type="button"
@@ -202,27 +214,36 @@ export default function Header() {
               })}
             </ul>
 
-            <Link
-              href="/login"
-              onClick={closeMenu}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-semibold text-primary-dark shadow-sm transition hover:bg-primary-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-                className="h-4 w-4"
+            {!loading && user ? (
+              <div className="mt-4 flex items-center justify-between rounded-lg bg-white/10 px-4 py-3">
+                <span className="text-sm font-medium text-white">
+                  {user.fullName}
+                </span>
+                <SignOutButton />
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                onClick={closeMenu}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-semibold text-primary-dark shadow-sm transition hover:bg-primary-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
               >
-                <path
-                  d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 0 1 15 0"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              Sign in
-            </Link>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                >
+                  <path
+                    d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 0 1 15 0"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                Sign in
+              </Link>
+            )}
           </nav>
         </div>
       ) : null}
