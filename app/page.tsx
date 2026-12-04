@@ -1,8 +1,11 @@
+export const instant = false;
+
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import EmployeesChart from "./components/EmployeesChart";
 import RecentAccessChart from "./components/RecentAccessChart";
+import { requireUser } from "@/lib/auth";
 import { getTotalActiveEmployees, getRecentAccessActivity } from "@/lib/db";
 
 const modules = [
@@ -93,6 +96,8 @@ async function RecentAccessKpi() {
 }
 
 export default async function Home() {
+  await requireUser();
+
   return (
     <main>
       <section
