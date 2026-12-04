@@ -281,6 +281,13 @@ For a fresh deployment:
    - `AUTH_SECRET` — long random signing secret.
 5. Deploy. No custom server or extra runtime configuration is required.
 
+> **Deployment permissions:** Vercel only builds a commit when the commit author is a
+> member of the Vercel team that owns the project. If a merge commit is authored by
+> someone outside the team, the deployment is blocked with
+> `DEPLOYMENT_BLOCKED / TEAM_ACCESS_REQUIRED`. In that case, either invite the author to
+> the Vercel team or create a follow-up commit (for example, documentation) with a
+> team member as the author and deploy from that commit.
+
 ### Production database
 
 Before the first production use, apply the schema and seeds to the production database:
