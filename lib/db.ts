@@ -449,15 +449,82 @@ export async function getRecentAccessActivity() {
   return rows;
 }
 
-export async function getEmployeeById(id: string): Promise<Employee | null> {
+export async function getEmployeeById(id: string): Promise<EmployeeWithArea | null> {
   if (!isUuid(id)) return null;
+  const rows = await query<EmployeeWithAreaRow>`
+    select e.id, e.employee_number, e.full_name, e.job_title, e.department,
+           e.area_id, e.access_scope, e.email, e.is_active, e.created_at,
+           e.deactivated_at, a.code as area_code, a.name as area_name
+    from employees e
+    left join areas a on a.id = e.area_id
+    where e.id = ${id}
+  `;
+  return rows[0] ? mapEmployeeWithArea(rows[0]) : null;
+}
+
+export async function createEmployee(input: {
+  employeeNumber: string;
+  fullName: string;
+  jobTitle: string | null;
+  department: string | null;
+  areaId: string | null;
+  accessScope: AccessScope;
+  email: string | null;
+}): Promise<Employee> {
   const rows = await query<EmployeeRow>`
-    select id, employee_number, full_name, job_title, department, area_id,
-           access_scope, email, is_active, created_at, deactivated_at
-    from employees
-    where id = ${id}
+    insert into employees (
+      employee_number, full_name, job_title, department, area_id, access_scope, email
+    )
+    values (
+      ${input.employeeNumber}, ${input.fullName}, ${input.jobTitle}, ${input.department},
+      ${input.areaId}, ${input.accessScope}, ${input.email}
+    )
+    returning id, employee_number, full_name, job_title, department, area_id,
+              access_scope, email, is_active, created_at, deactivated_at
+  `;
+  return mapEmployee(rows[0]);
+}
+
+export async function updateEmployee(
+  id: string,
+  input: {
+    employeeNumber: string;
+    fullName: string;
+    jobTitle: string | null;
+    department: string | null;
+    areaId: string | null;
+    accessScope: AccessScope;
+    email: string | null;
+  },
+): Promise<Employee | null> {
+  const rows = await query<EmployeeRow>`
+    update employees
+    set employee_number = ${input.employeeNumber},
+        full_name = ${input.fullName},
+        job_title = ${input.jobTitle},
+        department = ${input.department},
+        area_id = ${input.areaId},
+        access_scope = ${input.accessScope},
+        email = ${input.email}
+    where id = ${id} and is_active
+    returning id, employee_number, full_name, job_title, department, area_id,
+              access_scope, email, is_active, created_at, deactivated_at
   `;
   return rows[0] ? mapEmployee(rows[0]) : null;
+}
+
+/** Logical deactivation; also releases any card currently assigned. */
+export async function deactivateEmployee(id: string): Promise<void> {
+  await query`
+    with closed as (
+      update card_assignments set unassigned_at = now()
+      where employee_id = ${id} and unassigned_at is null
+      returning id
+    )
+    update employees
+    set is_active = false, deactivated_at = now()
+    where id = ${id} and is_active
+  `;
 }
 
 export async function getFacilities(activeOnly = true): Promise<Facility[]> {
@@ -560,6 +627,77 @@ export async function getAccessRecords(limit = 50): Promise<AccessRecord[]> {
   return rows.map(mapAccessRecord);
 }
 
+export interface AccessRecordFilters {
+  outcome?: AccessOutcome | null;
+  employeeId?: string | null;
+  cardId?: string | null;
+  facilityId?: string | null;
+  doorId?: string | null;
+  from?: string | null;
+  to?: string | null;
+}
+
+export interface AccessRecordPage {
+  items: AccessRecord[];
+  total: number;
+}
+
+function optionalUuid(value: string | null | undefined): string | null {
+  return value && isUuid(value) ? value : null;
+}
+
+function optionalTimestamp(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Filtered, paginated read model for the immutable access history. */
+export async function getAccessRecordsPage(
+  input: AccessRecordFilters & { limit?: number; offset?: number } = {},
+): Promise<AccessRecordPage> {
+  const limit = Math.min(Math.max(Math.trunc(input.limit ?? 25), 1), 200);
+  const offset = Math.max(Math.trunc(input.offset ?? 0), 0);
+  const outcome = input.outcome ?? null;
+  const employeeId = optionalUuid(input.employeeId);
+  const cardId = optionalUuid(input.cardId);
+  const facilityId = optionalUuid(input.facilityId);
+  const doorId = optionalUuid(input.doorId);
+  const from = optionalTimestamp(input.from);
+  const to = optionalTimestamp(input.to);
+
+  const rows = await query<AccessRecordRow>`
+    select id, event_uid, card_id, employee_id, door_id, facility_id,
+           card_uid_snapshot, employee_name_snapshot, door_code_snapshot,
+           facility_name_snapshot, outcome, rejection_reason, occurred_at,
+           received_at, source_reader, recorded_by
+    from access_records
+    where (${outcome}::access_outcome is null or outcome = ${outcome}::access_outcome)
+      and (${employeeId}::uuid is null or employee_id = ${employeeId}::uuid)
+      and (${cardId}::uuid is null or card_id = ${cardId}::uuid)
+      and (${facilityId}::uuid is null or facility_id = ${facilityId}::uuid)
+      and (${doorId}::uuid is null or door_id = ${doorId}::uuid)
+      and (${from}::timestamptz is null or occurred_at >= ${from}::timestamptz)
+      and (${to}::timestamptz is null or occurred_at <= ${to}::timestamptz)
+    order by occurred_at desc, id desc
+    limit ${limit} offset ${offset}
+  `;
+
+  const countRows = await query<CountRow>`
+    select count(*)::int as count
+    from access_records
+    where (${outcome}::access_outcome is null or outcome = ${outcome}::access_outcome)
+      and (${employeeId}::uuid is null or employee_id = ${employeeId}::uuid)
+      and (${cardId}::uuid is null or card_id = ${cardId}::uuid)
+      and (${facilityId}::uuid is null or facility_id = ${facilityId}::uuid)
+      and (${doorId}::uuid is null or door_id = ${doorId}::uuid)
+      and (${from}::timestamptz is null or occurred_at >= ${from}::timestamptz)
+      and (${to}::timestamptz is null or occurred_at <= ${to}::timestamptz)
+  `;
+
+  return { items: rows.map(mapAccessRecord), total: countRows[0]?.count ?? 0 };
+}
+
 export async function getAccessRecordById(id: number): Promise<AccessRecord | null> {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   const rows = await query<AccessRecordRow>`
@@ -616,36 +754,50 @@ export async function getStaffAuthByEmail(email: string): Promise<StaffAuthRow |
 
 /**
  * First-run bootstrap: if the seeded account still has its placeholder hash,
- * claim it by setting the real password. Otherwise create a new administrator.
+ * claim it by setting the real email and password. Otherwise create the first
+ * administrator. An advisory lock serialises concurrent sign-ups, and `null`
+ * means another request already configured an administrator.
  */
 export async function createInitialAdmin(input: {
   email: string;
   fullName: string;
   passwordHash: string;
-}): Promise<{ id: string; claimedSeed: boolean }> {
-  const placeholders = await query<{ id: string }>`
-    select id from staff_users
-    where password_hash = ${PLACEHOLDER_ADMIN_HASH} and role = 'admin'
-    order by created_at
-    limit 1
-  `;
-  const placeholder = placeholders[0];
-
-  if (placeholder) {
-    await query`
+}): Promise<{ id: string; claimedSeed: boolean } | null> {
+  const sql = getSql();
+  const [, claimedRows, createdRows] = await sql.transaction([
+    sql`select pg_advisory_xact_lock(911911)`,
+    sql`
       update staff_users
-      set full_name = ${input.fullName}, password_hash = ${input.passwordHash}, is_active = true
-      where id = ${placeholder.id}
-    `;
-    return { id: placeholder.id, claimedSeed: true };
-  }
+      set email = ${input.email},
+          full_name = ${input.fullName},
+          password_hash = ${input.passwordHash},
+          is_active = true
+      where id = (
+        select id from staff_users
+        where password_hash = ${PLACEHOLDER_ADMIN_HASH} and role = 'admin'
+        order by created_at
+        limit 1
+      )
+      returning id
+    `,
+    sql`
+      insert into staff_users (email, full_name, password_hash, role)
+      select ${input.email}, ${input.fullName}, ${input.passwordHash}, 'admin'
+      where not exists (
+        select 1 from staff_users
+        where role = 'admin' and is_active and password_hash <> ${PLACEHOLDER_ADMIN_HASH}
+      )
+      returning id
+    `,
+  ]);
 
-  const rows = await query<{ id: string }>`
-    insert into staff_users (email, full_name, password_hash, role)
-    values (${input.email}, ${input.fullName}, ${input.passwordHash}, 'admin')
-    returning id
-  `;
-  return { id: rows[0].id, claimedSeed: false };
+  const claimed = (claimedRows as { id: string }[])[0];
+  if (claimed) return { id: claimed.id, claimedSeed: true };
+
+  const created = (createdRows as { id: string }[])[0];
+  if (created) return { id: created.id, claimedSeed: false };
+
+  return null;
 }
 
 export async function createSession(input: {

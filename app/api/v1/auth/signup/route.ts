@@ -28,12 +28,16 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { id } = await createInitialAdmin({
+    const admin = await createInitialAdmin({
       email: (email as string).toLowerCase(),
       fullName: fullName as string,
       passwordHash: hashPassword(password),
     });
-    const token = await createSessionForStaff(id, "admin");
+    if (!admin) {
+      return conflict("El registro está cerrado: ya existe un administrador.");
+    }
+
+    const token = await createSessionForStaff(admin.id, "admin");
 
     const response = NextResponse.json({ ok: true }, { status: 201 });
     response.cookies.set(SESSION_COOKIE, token, {
