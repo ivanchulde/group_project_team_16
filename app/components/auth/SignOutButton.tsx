@@ -3,14 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useAuth } from "@/app/components/AuthProvider";
+
 export function SignOutButton() {
   const router = useRouter();
+  const { refresh } = useAuth();
   const [busy, setBusy] = useState(false);
 
   async function handleSignOut() {
     setBusy(true);
     try {
       await fetch("/api/v1/auth/logout", { method: "POST" });
+      await refresh();
       router.push("/login");
       router.refresh();
     } finally {

@@ -2,7 +2,6 @@ export const instant = false;
 
 import Link from "next/link";
 
-import { SignOutButton } from "@/app/components/auth/SignOutButton";
 import { requireUser } from "@/lib/auth";
 import { getAccessRecordsPage, getDoors, getFacilities } from "@/lib/db";
 import { accessOutcomeLabel, rejectionReasonLabel } from "@/lib/labels";
@@ -74,7 +73,6 @@ export default async function AccessRecordsPage({ searchParams }: AccessRecordsP
           <Link href="/" className="text-sm font-semibold text-primary-dark hover:underline">
             Inicio
           </Link>
-          <SignOutButton />
         </div>
       </div>
 

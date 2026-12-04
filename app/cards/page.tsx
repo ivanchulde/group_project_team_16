@@ -2,7 +2,6 @@ export const instant = false;
 
 import Link from "next/link";
 
-import { SignOutButton } from "@/app/components/auth/SignOutButton";
 import { NewCardForm } from "@/app/components/cards/NewCardForm";
 import { requireUser } from "@/lib/auth";
 import { getCurrentAssignments, getCards, getEmployees } from "@/lib/db";
@@ -41,7 +40,6 @@ export default async function CardsPage() {
           <Link href="/" className="text-sm font-semibold text-primary-dark hover:underline">
             Inicio
           </Link>
-          <SignOutButton />
         </div>
       </div>
 

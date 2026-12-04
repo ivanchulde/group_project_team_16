@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -34,7 +35,7 @@ export function useAuth() {
 
 async function fetchCurrentUser(): Promise<User | null> {
   try {
-    const response = await fetch("/api/v1/auth/me");
+    const response = await fetch("/api/v1/auth/me", { cache: "no-store" });
     if (!response.ok) return null;
     const data = await response.json();
     return data.user ?? null;
@@ -51,6 +52,7 @@ async function fetchCurrentUser(): Promise<User | null> {
  * check whether the visitor is logged in.
  */
 export default function AuthProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -59,6 +61,9 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(false);
   }, []);
 
+  // Revalidate the session whenever the route changes. Without this, signing
+  // in or out through client-side navigation would leave the header showing
+  // stale authentication state because the provider never remounts.
   useEffect(() => {
     let active = true;
 
@@ -71,7 +76,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [pathname]);
 
   return (
     <AuthContext value={{ user, loading, refresh }}>

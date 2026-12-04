@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { useAuth } from "@/app/components/AuthProvider";
+
 interface AuthFormProps {
   mode: "login" | "signup";
   redirectTo?: string;
@@ -14,6 +16,7 @@ interface FieldErrors {
 
 export function AuthForm({ mode, redirectTo = "/" }: AuthFormProps) {
   const router = useRouter();
+  const { refresh } = useAuth();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,6 +49,7 @@ export function AuthForm({ mode, redirectTo = "/" }: AuthFormProps) {
         return;
       }
 
+      await refresh();
       router.push(safeRedirect);
       router.refresh();
     } catch {

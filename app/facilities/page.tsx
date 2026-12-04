@@ -2,7 +2,6 @@ export const instant = false;
 
 import Link from "next/link";
 
-import { SignOutButton } from "@/app/components/auth/SignOutButton";
 import { FacilityForm } from "@/app/components/forms/FacilityForm";
 import { requireUser } from "@/lib/auth";
 import { getFacilities } from "@/lib/db";
@@ -30,7 +29,6 @@ export default async function FacilitiesPage() {
           <Link href="/" className="text-sm font-semibold text-primary-dark hover:underline">
             Inicio
           </Link>
-          <SignOutButton />
         </div>
       </div>
 

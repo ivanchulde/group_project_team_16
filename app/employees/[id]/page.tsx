@@ -3,7 +3,6 @@ export const instant = false;
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { SignOutButton } from "@/app/components/auth/SignOutButton";
 import { EmployeeForm } from "@/app/components/forms/EmployeeForm";
 import { requireUser } from "@/lib/auth";
 import { getAreas, getCards, getCurrentAssignments, getEmployeeById } from "@/lib/db";
@@ -41,7 +40,6 @@ export default async function EmployeeDetailPage({ params }: EmployeeDetailProps
           </h1>
           <p className="mt-1 font-mono text-sm text-muted">{employee.employeeNumber}</p>
         </div>
-        <SignOutButton />
       </div>
 
       <div className="grid gap-6 md:grid-cols-[1.4fr_1fr]">

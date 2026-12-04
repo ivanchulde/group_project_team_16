@@ -3,7 +3,6 @@ export const instant = false;
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { SignOutButton } from "@/app/components/auth/SignOutButton";
 import { requireUser } from "@/lib/auth";
 import { getAccessRecordById } from "@/lib/db";
 import { accessOutcomeLabel, rejectionReasonLabel } from "@/lib/labels";
@@ -40,7 +39,6 @@ export default async function AccessRecordDetailPage({ params }: AccessRecordDet
             {new Date(record.occurredAt).toLocaleString("es-EC")}
           </p>
         </div>
-        <SignOutButton />
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">

@@ -3,7 +3,6 @@ export const instant = false;
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { SignOutButton } from "@/app/components/auth/SignOutButton";
 import { CardForm } from "@/app/components/cards/CardForm";
 import { requireUser } from "@/lib/auth";
 import {
@@ -47,7 +46,6 @@ export default async function CardDetailPage({ params }: CardDetailProps) {
           </h1>
           <p className="mt-1 font-mono text-sm text-muted">{card.cardUid}</p>
         </div>
-        <SignOutButton />
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">

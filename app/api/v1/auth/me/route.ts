@@ -10,17 +10,21 @@ import { getCurrentUser } from "@/lib/auth";
  */
 export async function GET() {
   const user = await getCurrentUser();
+  const headers = { "Cache-Control": "no-store" };
 
   if (!user) {
-    return NextResponse.json({ user: null }, { status: 401 });
+    return NextResponse.json({ user: null }, { status: 401, headers });
   }
 
-  return NextResponse.json({
-    user: {
-      id: user.id,
-      fullName: user.fullName,
-      email: user.email,
-      role: user.role,
+  return NextResponse.json(
+    {
+      user: {
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+      },
     },
-  });
+    { headers },
+  );
 }

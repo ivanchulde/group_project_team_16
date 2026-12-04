@@ -2,7 +2,6 @@ export const instant = false;
 
 import Link from "next/link";
 
-import { SignOutButton } from "@/app/components/auth/SignOutButton";
 import { DoorForm } from "@/app/components/forms/DoorForm";
 import { requireUser } from "@/lib/auth";
 import { getAreas, getDoors, getFacilities } from "@/lib/db";
@@ -56,7 +55,6 @@ export default async function DoorsPage({ searchParams }: DoorsPageProps) {
           <Link href="/" className="text-sm font-semibold text-primary-dark hover:underline">
             Inicio
           </Link>
-          <SignOutButton />
         </div>
       </div>
 

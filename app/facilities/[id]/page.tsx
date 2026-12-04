@@ -3,7 +3,6 @@ export const instant = false;
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { SignOutButton } from "@/app/components/auth/SignOutButton";
 import { DoorForm } from "@/app/components/forms/DoorForm";
 import { FacilityForm } from "@/app/components/forms/FacilityForm";
 import { requireUser } from "@/lib/auth";
@@ -40,7 +39,6 @@ export default async function FacilityDetailPage({
           </h1>
           <p className="mt-1 font-mono text-sm text-muted">{facility.code}</p>
         </div>
-        <SignOutButton />
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
