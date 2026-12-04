@@ -32,6 +32,17 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
+async function fetchCurrentUser(): Promise<User | null> {
+  try {
+    const response = await fetch("/api/v1/auth/me");
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Client-side authentication provider (Week 05 feature).
  *
@@ -44,24 +55,23 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    try {
-      const res = await fetch("/api/v1/auth/me");
-      if (res.ok) {
-        const data = await res.json();
-        setUser(data.user ?? null);
-      } else {
-        setUser(null);
-      }
-    } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
+    setUser(await fetchCurrentUser());
+    setLoading(false);
   }, []);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    let active = true;
+
+    fetchCurrentUser().then((nextUser) => {
+      if (!active) return;
+      setUser(nextUser);
+      setLoading(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <AuthContext value={{ user, loading, refresh }}>
