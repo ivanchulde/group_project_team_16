@@ -7,14 +7,21 @@ import { requireUser } from "@/lib/auth";
 import { getAreas, getEmployees } from "@/lib/db";
 
 interface EmployeesPageProps {
-  searchParams: Promise<{ q?: string; active?: string }>;
+  searchParams: Promise<{ q?: string; active?: string; page?: string }>;
 }
 
-export default async function EmployeesPage({ searchParams }: EmployeesPageProps) {
-  const user = await requireUser();
-  const { q = "", active = "" } = await searchParams;
+const recordsPerPage = 10
 
-  const [employees, areas] = await Promise.all([getEmployees(false), getAreas(false)]);
+export default async function EmployeesPage({
+  searchParams,
+}: EmployeesPageProps) {
+  const user = await requireUser();
+  const { q = "", active = "", page = "" } = await searchParams;
+
+  const [employees, areas] = await Promise.all([
+    getEmployees(false),
+    getAreas(false),
+  ]);
 
   const term = q.trim().toLowerCase();
   const filtered = employees.filter((employee) => {
@@ -29,6 +36,29 @@ export default async function EmployeesPage({ searchParams }: EmployeesPageProps
       employee.jobTitle,
     ].some((value) => value?.toLowerCase().includes(term));
   });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / recordsPerPage));
+  const requestedPage = Number(page);
+  const currentPage =
+    Number.isInteger(requestedPage) && requestedPage > 0
+      ? Math.min(requestedPage, totalPages)
+      : 1;
+
+  const startIndex = (currentPage - 1) * recordsPerPage;
+  const paginatedEmployees = filtered.slice(
+    startIndex,
+    startIndex + recordsPerPage,
+  );
+  const firstRecord = filtered.length === 0 ? 0 : startIndex + 1;
+  const lastRecord = Math.min(startIndex + recordsPerPage, filtered.length);
+
+  function pageHref(targetPage: number) {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (active) params.set("active", active);
+    params.set("page", String(targetPage));
+    return `/employees?${params.toString()}`;
+  }
 
   const areaOptions = areas.map((area) => ({ id: area.id, label: area.name }));
   const inputClass =
@@ -45,11 +75,15 @@ export default async function EmployeesPage({ searchParams }: EmployeesPageProps
             Empleados
           </h1>
           <p className="mt-2 text-sm text-muted">
-            Sesión activa: {user.fullName} · {filtered.length} de {employees.length} empleados
+            Sesión activa: {user.fullName} · Mostrando {firstRecord}–
+            {lastRecord} de {filtered.length} empleados
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Link href="/" className="text-sm font-semibold text-primary-dark hover:underline">
+          <Link
+            href="/"
+            className="text-sm font-semibold text-primary-dark hover:underline"
+          >
             Inicio
           </Link>
         </div>
@@ -60,7 +94,10 @@ export default async function EmployeesPage({ searchParams }: EmployeesPageProps
         className="mb-6 flex flex-wrap items-end gap-4 rounded-2xl bg-surface p-6 shadow-sm ring-1 ring-border"
       >
         <div className="min-w-56 flex-1">
-          <label className="text-sm font-medium text-foreground" htmlFor="filter-q">
+          <label
+            className="text-sm font-medium text-foreground"
+            htmlFor="filter-q"
+          >
             Buscar
           </label>
           <input
@@ -72,10 +109,18 @@ export default async function EmployeesPage({ searchParams }: EmployeesPageProps
           />
         </div>
         <div>
-          <label className="text-sm font-medium text-foreground" htmlFor="filter-active">
+          <label
+            className="text-sm font-medium text-foreground"
+            htmlFor="filter-active"
+          >
             Estado
           </label>
-          <select id="filter-active" name="active" defaultValue={active} className={inputClass}>
+          <select
+            id="filter-active"
+            name="active"
+            defaultValue={active}
+            className={inputClass}
+          >
             <option value="">Todos</option>
             <option value="true">Activos</option>
             <option value="false">Inactivos</option>
@@ -87,13 +132,18 @@ export default async function EmployeesPage({ searchParams }: EmployeesPageProps
         >
           Filtrar
         </button>
-        <Link href="/employees" className="pb-2 text-sm font-semibold text-primary-dark hover:underline">
+        <Link
+          href="/employees"
+          className="pb-2 text-sm font-semibold text-primary-dark hover:underline"
+        >
           Limpiar
         </Link>
       </form>
 
       <section className="mb-6 rounded-2xl bg-surface p-6 shadow-sm ring-1 ring-border">
-        <h2 className="mb-4 text-lg font-semibold text-foreground">Nuevo empleado</h2>
+        <h2 className="mb-4 text-lg font-semibold text-foreground">
+          Nuevo empleado
+        </h2>
         <EmployeeForm areas={areaOptions} />
       </section>
 
@@ -110,21 +160,31 @@ export default async function EmployeesPage({ searchParams }: EmployeesPageProps
             </tr>
           </thead>
           <tbody>
-            {filtered.map((employee) => (
-              <tr key={employee.id} className="border-b border-border last:border-0">
+            {paginatedEmployees.map((employee) => (
+              <tr
+                key={employee.id}
+                className="border-b border-border last:border-0"
+              >
                 <td className="px-5 py-4 font-mono text-xs text-foreground">
                   {employee.employeeNumber}
                 </td>
                 <td className="px-5 py-4">
-                  <p className="font-semibold text-foreground">{employee.fullName}</p>
+                  <p className="font-semibold text-foreground">
+                    {employee.fullName}
+                  </p>
                   <p className="text-xs text-muted">
-                    {[employee.jobTitle, employee.department].filter(Boolean).join(" · ") ||
-                      "Sin cargo"}
+                    {[employee.jobTitle, employee.department]
+                      .filter(Boolean)
+                      .join(" · ") || "Sin cargo"}
                   </p>
                 </td>
-                <td className="px-5 py-4 text-muted">{employee.area?.name ?? "Sin área"}</td>
                 <td className="px-5 py-4 text-muted">
-                  {employee.accessScope === "all" ? "Todas las áreas" : "Solo su área"}
+                  {employee.area?.name ?? "Sin área"}
+                </td>
+                <td className="px-5 py-4 text-muted">
+                  {employee.accessScope === "all"
+                    ? "Todas las áreas"
+                    : "Solo su área"}
                 </td>
                 <td className="px-5 py-4">
                   <span
@@ -154,6 +214,42 @@ export default async function EmployeesPage({ searchParams }: EmployeesPageProps
             No hay empleados que coincidan con los filtros.
           </p>
         )}
+        <nav
+          aria-label="Paginación de empleados"
+          className="mt-4 flex items-center justify-between gap-4 rounded-2xl bg-surface px-5 py-4 shadow-sm ring-1 ring-border"
+        >
+          <span className="text-sm text-muted">
+            Página {currentPage} de {totalPages}
+          </span>
+
+          <div className="flex items-center gap-2">
+            {currentPage > 1 ? (
+              <Link
+                href={pageHref(currentPage - 1)}
+                className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-primary-dark transition hover:bg-primary-light"
+              >
+                Anterior
+              </Link>
+            ) : (
+              <span className="cursor-not-allowed rounded-full border border-border px-4 py-2 text-sm font-semibold text-muted opacity-50">
+                Anterior
+              </span>
+            )}
+
+            {currentPage < totalPages ? (
+              <Link
+                href={pageHref(currentPage + 1)}
+                className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-dark"
+              >
+                Siguiente
+              </Link>
+            ) : (
+              <span className="cursor-not-allowed rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white opacity-50">
+                Siguiente
+              </span>
+            )}
+          </div>
+        </nav>
       </div>
     </main>
   );
