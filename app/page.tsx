@@ -112,7 +112,8 @@ export default async function Home() {
               width={224}
               height={149}
               preload
-              className="h-auto w-56 object-contain"
+              style={{ width: "auto", height: "auto" }}
+              className="w-56 object-contain"
             />
           </div>
 
